@@ -1,0 +1,20 @@
+{
+  "name": "IBM Plex Sans Arabic",
+  "name_ar": "IBM بلكس سانس عربي",
+  "designer": "IBM",
+  "languages": "ar en",
+  "licence": {
+    "spdx": "OFL-1.1",
+    "name": "SIL Open Font License 1.1",
+    "url": "https://openfontlicense.org"
+  },
+  "weights": {
+    "100": "ibm-plex-sans-arabic-100",
+    "200": "ibm-plex-sans-arabic-200",
+    "300": "ibm-plex-sans-arabic-300",
+    "400": "ibm-plex-sans-arabic-400",
+    "500": "ibm-plex-sans-arabic-500",
+    "600": "ibm-plex-sans-arabic-600",
+    "700": "ibm-plex-sans-arabic-700"
+  }
+}
