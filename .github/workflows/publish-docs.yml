@@ -1,0 +1,43 @@
+name: publish-docs
+
+on:
+  push:
+    branches: ["fix/index-licence-hash"]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the tool's own dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Build the index with the repository's own tool
+        run: |
+          python tools/build_index.py build \
+            --families families \
+            --out docs/fonts \
+            --generated-at 2026-12-09T17:15:00Z \
+            --library-version 2026.12.1 \
+            --print-hash
+      - name: Check the built tree against its index
+        run: python tools/build_index.py check --out docs/fonts
+      - name: Record the index hash
+        run: sha256sum docs/fonts/index.json
+      - name: Commit the built output
+        run: |
+          git config user.name "Ahmed Mahrous Hussein Mahdi"
+          git config user.email "282975829+ahmedqassimtv-commits@users.noreply.github.com"
+          git add -A docs/fonts
+          if git diff --cached --quiet; then
+            echo "docs/fonts is already up to date"
+            exit 0
+          fi
+          git commit -m "build(docs): publish the built font library under docs/fonts"
+          git push
