@@ -1,0 +1,13 @@
+Family: IBM Plex Sans Arabic
+Upstream: https://github.com/IBM/plex
+Tag: v6.4.2
+Commit: 242c4cccd37e87985a5337815c99b960ef13c65c
+Path in upstream: IBM-Plex-Sans-Arabic/fonts/complete/ttf/
+Licence file: LICENSE.txt at the same commit (SIL Open Font License 1.1, Reserved Font Name "Plex")
+Downloaded: 2026-12-09
+Files taken (7): IBMPlexSansArabic-Thin/ExtraLight/Light/Regular/Medium/SemiBold/Bold.ttf
+Held back: IBMPlexSansArabic-Text.ttf (OS/2 weight 450). ORDER 66 v1 ships the weights 100-700 the
+  order names; Text is a second body weight the panel does not need yet. Adding it later is one file
+  plus one family.json entry, and the build tool will accept it because the file states its own weight.
+Not taken: the .otf builds (CFF outlines) and the variable fonts. v1 ships static TrueType only.
+Checksums: see index.json after a build, or run tools/build_index.py check.

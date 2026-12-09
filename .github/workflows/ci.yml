@@ -1,0 +1,81 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the tool's own dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Unit tests
+        run: python -m pytest -q
+
+  index:
+    name: index
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the tool's own dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Build the three-family fixture tree
+        run: python tests/make_fixtures.py build/fixtures
+      - name: Build the fixture index and print its canonical hash
+        run: |
+          python tools/build_index.py build \
+            --families build/fixtures \
+            --out build/fixture-dist \
+            --generated-at 2026-12-09T18:00:00Z \
+            --library-version 2026.12.1 \
+            --print-hash | tee build/fixture-hash.txt
+      - name: The fixture index hash still matches the golden value
+        run: |
+          expected="$(cat tests/golden/fixture_index.sha256)"
+          actual="$(head -n 1 build/fixture-hash.txt)"
+          echo "expected $expected"
+          echo "actual   $actual"
+          test "$expected" = "$actual"
+      - name: Check the fixture tree against its own index
+        run: python tools/build_index.py check --out build/fixture-dist
+      - name: Build the real library
+        run: |
+          python tools/build_index.py build \
+            --families families \
+            --out build/dist \
+            --generated-at 2026-12-09T18:00:00Z \
+            --library-version 2026.12.1
+      - name: Check the real tree against its own index
+        run: python tools/build_index.py check --out build/dist
+      - name: Validate both indexes against the published schema
+        run: python tools/validate_index.py build/fixture-dist/index.json build/dist/index.json
+      - name: The index contains no arrays anywhere
+        run: |
+          python - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "tools")
+          import build_index
+
+          for path in (Path("build/fixture-dist/index.json"), Path("build/dist/index.json")):
+              document = json.loads(path.read_text(encoding="utf-8"))
+              if build_index.contains_array(document):
+                  print(f"{path}: contains a JSON array", file=sys.stderr)
+                  raise SystemExit(1)
+              print(f"{path}: objects only")
+          PY
