@@ -34,13 +34,15 @@
             "languages": { "type": "string", "minLength": 1 },
             "licence": {
               "type": "object",
-              "required": ["spdx", "name", "url", "file"],
+              "description": "The licence the family ships under, and the file in this tree that carries its text. file_sha256 is the hash of that file's bytes, so a reader can verify the licence it is given is the one the index names; qcore-fonts' parser requires it and refuses an index without it.",
+              "required": ["spdx", "name", "url", "file", "file_sha256"],
               "additionalProperties": false,
               "properties": {
                 "spdx": { "type": "string", "minLength": 1 },
                 "name": { "type": "string", "minLength": 1 },
                 "url": { "type": "string" },
-                "file": { "type": "string", "pattern": "^licences/[A-Za-z0-9._-]+[.]txt$" }
+                "file": { "type": "string", "pattern": "^licences/[A-Za-z0-9._-]+[.]txt$" },
+                "file_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
               }
             },
             "weights": {

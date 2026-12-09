@@ -67,6 +67,7 @@ class FamilyResult:
     data: dict
     fonts: list[FontEntry] = field(default_factory=list)
     licence_text: str = ""
+    licence_bytes: bytes = b""
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -276,6 +277,11 @@ def load_family(family_dir: Path) -> FamilyResult:
             "file(s) " + ", ".join(undeclared) + " are not declared in family.json",
         )
 
+    # The licence block names the file the tree ships AND the hash of the bytes
+    # it ships. qcore-fonts' parser requires licence.file_sha256 (64 lower-case
+    # hex) and refuses an index without it, so the builder must never emit a
+    # licence block it cannot back with a file.
+    licence_bytes = licence_text.encode("utf-8")
     family_data = {
         "name": manifest["name"],
         "name_ar": manifest.get("name_ar", ""),
@@ -286,10 +292,17 @@ def load_family(family_dir: Path) -> FamilyResult:
             "name": manifest["licence"].get("name", manifest["licence"]["spdx"]),
             "url": manifest["licence"].get("url", ""),
             "file": f"licences/{family_id}.txt",
+            "file_sha256": sha256_bytes(licence_bytes),
         },
         "weights": {str(weight): declared[weight] for weight in sorted(declared)},
     }
-    return FamilyResult(family_id=family_id, data=family_data, fonts=fonts, licence_text=licence_text)
+    return FamilyResult(
+        family_id=family_id,
+        data=family_data,
+        fonts=fonts,
+        licence_text=licence_text,
+        licence_bytes=licence_bytes,
+    )
 
 
 def build(families_dir: Path, out_dir: Path, generated_at: str, library_version: str) -> dict:
@@ -331,13 +344,14 @@ def build(families_dir: Path, out_dir: Path, generated_at: str, library_version:
     (out_dir / "files").mkdir(parents=True)
     (out_dir / "licences").mkdir(parents=True)
     for result in results:
-        (out_dir / "licences" / (result.family_id + ".txt")).write_text(result.licence_text, encoding="utf-8")
+        (out_dir / "licences" / (result.family_id + ".txt")).write_bytes(result.licence_bytes)
         for entry in result.fonts:
             target = out_dir / entry.data["file"]
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(entry.source_path, target)
 
-    (out_dir / "licences" / "OFL-1.1.txt").write_text(licences_dir_text(), encoding="utf-8")
+    (out_dir / "licences" / "OFL-1.1.txt").write_bytes(licences_dir_text().encode("utf-8"))
+    verify_licence_files(out_dir, families)
     (out_dir / "index.json").write_bytes(canonical_json(index) + b"\n")
     notice_lines = [
         "# FontDraft font library: notices",
@@ -349,6 +363,35 @@ def build(families_dir: Path, out_dir: Path, generated_at: str, library_version:
     ] + sorted(notices)
     (out_dir / "NOTICE.md").write_text("\n".join(notice_lines) + "\n", encoding="utf-8")
     return index
+
+
+def verify_licence_files(out_dir: Path, families: dict) -> None:
+    """Every licence the index names is on disk with the bytes it declares.
+
+    Called before index.json is written: an index whose licence block points at
+    a file the tree does not ship, or ships different bytes for, is refused here
+    rather than published and discovered by a reader.
+    """
+    for family_id, family in sorted(families.items()):
+        block = family.get("licence", {})
+        relative = block.get("file", "")
+        declared = block.get("file_sha256", "")
+        if not relative:
+            raise Refusal("licence_file_absent", str(out_dir), f"family '{family_id}' names no licence file")
+        path = out_dir / relative
+        if not path.is_file():
+            raise Refusal(
+                "licence_file_absent",
+                str(path),
+                f"family '{family_id}' names '{relative}', which the tree does not ship",
+            )
+        actual = sha256_bytes(path.read_bytes())
+        if actual != declared:
+            raise Refusal(
+                "licence_hash_mismatch",
+                str(path),
+                f"sha256 is {actual}, the index says {declared}",
+            )
 
 
 def licences_dir_text() -> str:
@@ -395,9 +438,20 @@ def check(out_dir: Path) -> list[str]:
         family = entry.get("family", "")
         if family not in index.get("families", {}):
             problems.append(f"{font_id}: family '{family}' is not in the index")
-        licence = index.get("families", {}).get(family, {}).get("licence", {}).get("file", "")
-        if licence and not (out_dir / licence).is_file():
-            problems.append(f"{font_id}: licence file '{licence}' is absent")
+    for family_id, family in sorted(index.get("families", {}).items()):
+        block = family.get("licence", {})
+        relative = block.get("file", "")
+        declared = block.get("file_sha256", "")
+        if not relative:
+            problems.append(f"{family_id}: licence names no file")
+        elif not (out_dir / relative).is_file():
+            problems.append(f"{family_id}: licence file '{relative}' is absent")
+        elif not declared:
+            problems.append(f"{family_id}: licence block has no file_sha256")
+        else:
+            actual = sha256_bytes((out_dir / relative).read_bytes())
+            if actual != declared:
+                problems.append(f"{family_id}: licence '{relative}' sha256 is {actual}, index says {declared}")
     for family_id, family in sorted(index.get("families", {}).items()):
         for weight, font_id in sorted(family.get("weights", {}).items()):
             if font_id not in fonts:

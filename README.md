@@ -47,6 +47,8 @@ Every refusal is a named code, printed as `refused: <code>: <path>: <reason>`.
 | `licence_missing` | the family directory has no `LICENSE*`/`LICENCE*`/`OFL*`/`COPYING*` file |
 | `licence_empty` | the licence file is shorter than 100 characters of text |
 | `licence_not_ofl` | the family declares OFL-1.1 and the licence file does not mention the SIL Open Font License |
+| `licence_file_absent` | the index names a licence file the published tree does not ship |
+| `licence_hash_mismatch` | the licence file's bytes do not hash to the `file_sha256` the index declares |
 | `weight_mismatch` | the file name claims a weight the font's own `OS/2.usWeightClass` does not state |
 | `italic_mismatch` | the file name claims (or omits) italic and the face disagrees |
 | `weight_missing` | `family.json` declares a weight the release does not contain. A weight is never invented |
@@ -67,6 +69,11 @@ Two structural rules, both checked in CI:
    (`files/<first two hex>/<sha256>.<ext>`), so a published file is immutable and
    can be cached for a year. `check` re-verifies every hash, every path and every
    licence file.
+
+Each family's `licence` block names the licence file in the tree (`file`) and
+its SHA-256 (`file_sha256`), so a reader can verify the licence text it was given
+is the one the index names. `build` refuses to write an index whose licence file
+is absent or does not hash to the declared value, and `check` re-verifies both.
 
 ## Adding a family
 

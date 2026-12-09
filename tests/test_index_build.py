@@ -213,3 +213,47 @@ def test_the_real_family_builds(tmp_path: Path) -> None:
     assert index["fonts"]["ibm-plex-sans-arabic-100"]["style"] == "Thin"
     assert index["families"]["ibm-plex-sans-arabic"]["licence"]["spdx"] == "OFL-1.1"
     assert build_index.check(tmp_path / "dist") == []
+
+
+def test_the_licence_block_declares_the_hash_of_the_file_it_ships(fixture_tree: Path, tmp_path: Path) -> None:
+    out = tmp_path / "dist"
+    index = build(fixture_tree, out)
+
+    assert index["families"], "the fixture tree builds at least one family"
+    for family_id, family in index["families"].items():
+        block = family["licence"]
+        assert len(block["file_sha256"]) == 64, family_id
+        path = out / block["file"]
+        assert path.is_file(), family_id
+        assert build_index.sha256_bytes(path.read_bytes()) == block["file_sha256"], family_id
+
+
+def test_a_licence_file_that_is_not_on_disk_is_refused(fixture_tree: Path, tmp_path: Path) -> None:
+    out = tmp_path / "dist"
+    index = build(fixture_tree, out)
+    family_id = sorted(index["families"])[0]
+    (out / index["families"][family_id]["licence"]["file"]).unlink()
+
+    with pytest.raises(build_index.Refusal) as caught:
+        build_index.verify_licence_files(out, index["families"])
+    assert caught.value.code == "licence_file_absent"
+
+
+def test_check_catches_a_licence_whose_bytes_changed(fixture_tree: Path, tmp_path: Path) -> None:
+    out = tmp_path / "dist"
+    index = build(fixture_tree, out)
+    family_id = sorted(index["families"])[0]
+    path = out / index["families"][family_id]["licence"]["file"]
+    path.write_bytes(path.read_bytes() + b"\n")
+
+    problems = build_index.check(out)
+    assert any("sha256" in problem and "licence" in problem for problem in problems), problems
+
+
+def test_the_real_index_carries_a_verifiable_licence_hash(tmp_path: Path) -> None:
+    out = tmp_path / "dist"
+    index = build_index.build(REPO / "families", out, GENERATED_AT, LIBRARY_VERSION)
+    block = index["families"]["ibm-plex-sans-arabic"]["licence"]
+
+    assert block["file_sha256"] == build_index.sha256_bytes((out / block["file"]).read_bytes())
+    assert build_index.check(out) == []
